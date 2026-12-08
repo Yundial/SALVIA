@@ -91,6 +91,7 @@ V.auth = () => {
     <div class="logo">${ICON.leaf}</div>
     <div class="brand">Salvia</div>
     <p class="center muted">Il tuo coach di nutrizione, movimento e benessere.<br>Senza conteggi, senza giudizi.</p>
+    ${/iPhone|iPad|iPod/.test(navigator.userAgent) && !window.navigator.standalone && !matchMedia("(display-mode: standalone)").matches ? `<div class="support soft mt2"><b>Su iPhone installa prima l'app:</b> tocca <b>Condividi → Aggiungi alla schermata Home</b>, poi apri Salvia dall'icona e crea lì il tuo account. Safari e l'icona hanno memorie separate: un account creato qui non sarà visibile dall'icona.</div>` : ""}
     <div class="card mt2">
       <div class="tabs"><button class="tab ${mode === "login" ? "on" : ""}" data-a="authMode" data-m="login">Accedi</button><button class="tab ${mode === "register" ? "on" : ""}" data-a="authMode" data-m="register">Crea account</button></div>
       <form data-f="${mode}">
@@ -264,8 +265,10 @@ function dailyTip() {
   const doy = Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 0)) / 864e5);
   return TIPS[doy % TIPS.length];
 }
+let tipTried = "";
 async function refreshAITip() {
-  if (!AI.configured() || S().tipCache?.date === D.key()) return;
+  if (!AI.configured() || S().tipCache?.date === D.key() || tipTried === D.key() || location.hash.indexOf("chat") >= 0) return;
+  tipTried = D.key();
   try {
     const t = await AI.guarded({ system: Chat.system(), messages: [{ role: "user", text: "Scrivi un solo suggerimento quotidiano personalizzato per oggi (massimo 2 frasi, tono caldo, niente elenco), basato sul mio profilo, sul programma di oggi e sui check-in recenti." }], maxTokens: 300 });
     S().tipCache = { date: D.key(), text: t.trim() }; save();
@@ -304,7 +307,7 @@ V.home = () => {
       : st.mealPlan ? `<p class="muted small">Per oggi i pasti del piano sono passati. Buon riposo 🌙</p>` : `<p class="muted small">Non hai ancora un piano settimanale.</p><button class="btn light small" data-a="genPlan">Crea il piano</button>`}
   </div>
   <div class="card"><div class="card-title"><h3>🏃 Oggi</h3><button class="link" data-a="go" data-to="train/calendario">Calendario</button></div>
-    ${todaySessions.length ? todaySessions.map(s => sessionRow(s, d)).join("") : `<p class="muted small">Giorno di recupero. Una passeggiata o qualche minuto di mobilità, se ti va.</p>`}
+    ${todaySessions.length ? todaySessions.map(s => sessionRow(s, d)).join("") + `<button class="link small" data-a="dayMenu" data-d="${d}">+ Aggiungi o cambia attività</button>` : `<p class="muted small">Giorno di recupero. Una passeggiata o qualche minuto di mobilità, se ti va.</p>${st.week ? `<button class="btn light small" data-a="dayMenu" data-d="${d}">Fai un allenamento alternativo</button>` : ""}`}
   </div>
   <div class="card"><div class="card-title"><h3>💧 Idratazione</h3><button class="link" data-a="go" data-to="well/acqua">Storico</button></div>
     <div class="row between"><div class="drops">${Array.from({ length: Math.max(goalG, glasses) }, (_, i) => dropSvg(i < glasses)).join("")}</div></div>
@@ -454,7 +457,7 @@ ${extra}`;
   },
   suggestions: ["Oggi mi sento particolarmente stanca, come posso organizzare la giornata?", "Ho mangiato più dolci del solito e mi sento in colpa.", "Mi aiuti a organizzare una scheda per allenare i glutei?", "Mi spieghi cosa significano questi valori delle analisi?", "Domani ho una cena fuori, come posso organizzare la mia giornata senza rinunciare a nulla?", "Quali esercizi posso fare oggi se ho poco tempo?", "Vorrei migliorare la mia alimentazione, da dove posso iniziare?", "Come posso migliorare la qualità del mio sonno?"],
   msgHtml(m) {
-    return `<div class="msg ${m.role}">${m.imageUrl ? `<img src="${m.imageUrl}" alt="">` : ""}${m.role === "assistant" ? UI.md(m.text) : esc(m.text).replace(/\n/g, "<br>")}${m.card ? Safety.card(m.card) : ""}</div>`;
+    return `<div class="msg ${m.role}">${m.imageUrl ? `<img src="${m.imageUrl}" alt="">` : ""}${m.role === "assistant" ? UI.md(m.text) : esc(m.text).replace(/\n/g, "<br>")}${m.card ? Safety.card(m.card) : ""}${m.retry ? `<button class="btn light small mt" data-a="chatRetry" data-t="${esc(m.retry)}">↻ Riprova</button>` : ""}</div>`;
   },
   mount() {
     const l = $("#chatList"); if (l) l.scrollTop = l.scrollHeight;
@@ -483,6 +486,7 @@ V.chat = () => {
     <div id="chatImgPrev" class="${Chat.pendingImage ? "" : "hidden"}" style="padding:0 16px 8px">${Chat.pendingImage ? `<span class="tag">📷 Foto allegata</span> <button class="link small" data-a="chatImgClear">rimuovi</button>` : ""}</div>
     <div class="chat-input"><button class="icon-btn" data-a="chatImg" aria-label="Foto">${ICON.cam}</button><textarea id="chatInput" rows="1" placeholder="Scrivi un messaggio…"></textarea><button class="icon-btn" style="background:var(--sage-d);color:#fff" data-a="chatSend" aria-label="Invia">${ICON.send}</button></div></div>`;
 };
+A.chatRetry = (d, el) => { el.remove(); $("#chatInput").value = d.t; A.chatSend(); };
 A.chatSuggest = d => { $("#chatInput").value = d.t; $("#chatInput").focus(); };
 A.chatImg = async () => {
   const f = await Img.pick({ camera: false }); if (!f) return;
@@ -507,16 +511,16 @@ A.chatSend = async () => {
   $("#chatImgPrev").classList.add("hidden");
   list.scrollTop = list.scrollHeight;
   Chat.busy = true;
-  let reply;
+  let reply, failed = false;
   try {
     if (!AI.configured()) throw new Error("NO_KEY");
-    const history = st.chat.slice(-14, -1).map(m => ({ role: m.role, text: m.text }));
+    const history = st.chat.slice(0, -1).filter(m => !m.err).slice(-12).map(m => ({ role: m.role, text: m.text }));
     reply = await AI.guarded({ system: Chat.system(level ? "\nNel messaggio attuale ci sono segnali di disagio: rispondi con empatia e con le indicazioni di sicurezza previste." : ""), messages: [...history, { role: "user", text: userMsg.text, image: img ? { mime: img.mime, data: img.data } : undefined }], maxTokens: 1200 });
   } catch (e) {
-    reply = e.message === "NO_KEY" ? Chat.offline(text, level) : AI.errMsg(e);
-  }
-  Chat.busy = false;
-  const am = { role: "assistant", text: reply.trim(), t: Date.now(), card: level >= 2 ? level : 0 };
+    if (e.message === "NO_KEY") reply = Chat.offline(text, level);
+    else { reply = AI.errMsg(e); failed = true; userMsg.err = true; }
+  } finally { Chat.busy = false; }
+  const am = { role: "assistant", text: reply.trim(), t: Date.now(), card: level >= 2 ? level : 0, err: failed, retry: failed ? userMsg.text : null };
   st.chat.push(am);
   if (!st.settings.chatMemory) setTimeout(() => { }, 0);
   st.chat = st.chat.slice(-80);

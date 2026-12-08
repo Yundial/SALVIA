@@ -231,3 +231,24 @@ const SUBSTITUTES = {
   "ceci-cotti": ["fagioli-cannellini-cotti", "lenticchie-cotte", "edamame"],
   "lenticchie-cotte": ["ceci-cotti", "fagioli-borlotti-cotti", "piselli"],
 };
+
+// Unità contabili: [grammi per unità, nome singolare, nome plurale]. Permettono di inserire "2 mandarini" o "7 mandorle".
+const PIECES = {
+  "uova": [55, "uovo", "uova"], "albume": [33, "albume", "albumi"],
+  "mandorle": [1.2, "mandorla", "mandorle"], "noci": [5, "gheriglio", "gherigli"], "nocciole": [1, "nocciola", "nocciole"], "anacardi": [1.5, "anacardo", "anacardi"], "arachidi": [0.8, "arachide", "arachidi"],
+  "olive": [4, "oliva", "olive"], "datteri-secchi": [8, "dattero", "datteri"],
+  "mandarini": [80, "mandarino", "mandarini"], "mela": [150, "mela", "mele"], "banana": [120, "banana", "banane"], "arancia": [180, "arancia", "arance"], "kiwi": [75, "kiwi", "kiwi"],
+  "pera": [170, "pera", "pere"], "pesca": [150, "pesca", "pesche"], "fragole": [12, "fragola", "fragole"], "pomodorini": [15, "pomodorino", "pomodorini"], "pomodori": [120, "pomodoro", "pomodori"],
+  "carote": [80, "carota", "carote"], "zucchine": [200, "zucchina", "zucchine"], "peperoni": [160, "peperone", "peperoni"], "cetrioli": [200, "cetriolo", "cetrioli"], "patate": [150, "patata", "patate"],
+  "pane-comune": [30, "fetta", "fette"], "pane-integrale": [30, "fetta", "fette"], "pane-di-segale": [30, "fetta", "fette"], "pane-senza-glutine": [30, "fetta", "fette"],
+  "fette-biscottate": [8, "fetta biscottata", "fette biscottate"], "gallette-di-riso": [9, "galletta", "gallette"], "biscotti": [8, "biscotto", "biscotti"], "taralli": [5, "tarallo", "taralli"],
+  "piadina": [90, "piadina", "piadine"], "tortilla-di-frumento": [60, "tortilla", "tortillas"], "cornetto": [60, "cornetto", "cornetti"], "merendina": [35, "merendina", "merendine"],
+  "cioccolato-fondente-70": [5, "quadratino", "quadratini"], "cioccolato-al-latte": [5, "quadratino", "quadratini"],
+  "pizza-margherita": [300, "pizza", "pizze"], "pizza-con-verdure": [300, "pizza", "pizze"], "hamburger-nel-panino": [220, "panino", "panini"], "focaccia": [100, "trancio", "tranci"],
+  "prosciutto-crudo": [15, "fetta", "fette"], "prosciutto-cotto": [20, "fetta", "fette"], "bresaola": [10, "fetta", "fette"], "mozzarella": [125, "mozzarella", "mozzarelle"],
+  "olio-extravergine-d-oliva": [10, "cucchiaio", "cucchiai"], "burro-di-arachidi": [15, "cucchiaio", "cucchiai"], "crema-di-mandorle": [15, "cucchiaio", "cucchiai"], "tahina": [15, "cucchiaio", "cucchiai"],
+  "miele": [10, "cucchiaino", "cucchiaini"], "marmellata": [15, "cucchiaino", "cucchiaini"], "semi-di-chia": [10, "cucchiaio", "cucchiai"], "semi-di-lino": [10, "cucchiaio", "cucchiai"],
+  "parmigiano-reggiano": [5, "cucchiaio", "cucchiai"], "fiocchi-d-avena": [10, "cucchiaio", "cucchiai"],
+  "caffe": [30, "tazzina", "tazzine"], "cappuccino": [150, "tazza", "tazze"], "vino": [125, "bicchiere", "bicchieri"], "birra": [330, "bottiglia", "bottiglie"], "spritz-cocktail": [200, "bicchiere", "bicchieri"],
+  "latte-parzialmente-scremato": [200, "tazza", "tazze"], "latte-intero": [200, "tazza", "tazze"], "yogurt-bianco-intero": [125, "vasetto", "vasetti"], "yogurt-greco-bianco": [150, "vasetto", "vasetti"], "skyr": [150, "vasetto", "vasetti"],
+};

@@ -96,7 +96,7 @@ const UI = {
     return o;
   },
   setSheet(html) { const b = $("#sheetBody"); if (b) b.innerHTML = html; },
-  closeSheet(silent) { const o = $("#overlay"); if (o) { o.remove(); if (!silent && o._onClose) o._onClose(); } },
+  closeSheet(silent) { try { if (typeof Scan !== "undefined") Scan.stop(); } catch (e) { } const o = $("#overlay"); if (o) { o.remove(); if (!silent && o._onClose) o._onClose(); } },
   toast(msg, ms = 2400) {
     $$(".toast").forEach(t => t.remove());
     const t = document.createElement("div"); t.className = "toast"; t.textContent = msg;

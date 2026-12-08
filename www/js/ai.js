@@ -26,7 +26,7 @@ STILE: risposte brevi e pratiche (circa 120-200 parole) salvo richiesta di appro
   }
   const configured = () => !!cfg().key;
 
-  async function callGemini(c, system, messages, json, maxTokens) {
+  async function callGemini(c, system, messages, json, maxTokens, signal) {
     const contents = messages.map(m => ({
       role: m.role === "assistant" ? "model" : "user",
       parts: [...(m.image ? [{ inline_data: { mime_type: m.image.mime, data: m.image.data } }] : []), { text: m.text || "" }]
@@ -34,16 +34,16 @@ STILE: risposte brevi e pratiche (circa 120-200 parole) salvo richiesta di appro
     const body = { system_instruction: { parts: [{ text: system }] }, contents, generationConfig: { maxOutputTokens: Math.max(maxTokens * 3, 8192) } };
     if (json) body.generationConfig.responseMimeType = "application/json";
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(c.model)}:generateContent?key=${encodeURIComponent(c.key)}`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal
     });
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(d.error?.message || "Errore " + r.status + " dal servizio AI");
+    if (!r.ok) { const e = new Error(d.error?.message || "Errore " + r.status + " dal servizio AI"); e.status = r.status; throw e; }
     const txt = (d.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("");
-    if (!txt) throw new Error("Risposta vuota dal servizio AI.");
+    if (!txt) { const e = new Error("Risposta vuota dal servizio AI (" + (d.candidates?.[0]?.finishReason || d.promptFeedback?.blockReason || "nessun testo") + ")."); e.status = 503; throw e; }
     return txt;
   }
 
-  async function callAnthropic(c, system, messages, json, maxTokens) {
+  async function callAnthropic(c, system, messages, json, maxTokens, signal) {
     const msgs = messages.map(m => ({
       role: m.role === "assistant" ? "assistant" : "user",
       content: [...(m.image ? [{ type: "image", source: { type: "base64", media_type: m.image.mime, data: m.image.data } }] : []), { type: "text", text: (m.text || "") + (json && m === messages[messages.length - 1] ? "\n\nRispondi solo con JSON valido." : "") }]
@@ -51,17 +51,63 @@ STILE: risposte brevi e pratiche (circa 120-200 parole) salvo richiesta di appro
     const r = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "content-type": "application/json", "x-api-key": c.key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
-      body: JSON.stringify({ model: c.model, max_tokens: maxTokens, system, messages: msgs })
+      body: JSON.stringify({ model: c.model, max_tokens: maxTokens, system, messages: msgs }), signal
     });
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(d.error?.message || "Errore " + r.status + " dal servizio AI");
+    if (!r.ok) { const e = new Error(d.error?.message || "Errore " + r.status + " dal servizio AI"); e.status = r.status; throw e; }
     return (d.content || []).map(p => p.text || "").join("");
   }
 
+  // Normalizza la conversazione: inizia sempre con l'utente, ruoli alternati, niente testi vuoti
+  function tidy(messages) {
+    const out = [];
+    for (const m of messages) {
+      const role = m.role === "assistant" ? "assistant" : "user";
+      const text = (m.text || "").trim();
+      if (!text && !m.image) continue;
+      if (out.length && out[out.length - 1].role === role) {
+        const last = out[out.length - 1];
+        last.text = (last.text + "\n\n" + text).trim();
+        if (m.image) last.image = m.image;
+      } else out.push({ role, text, image: m.image });
+    }
+    while (out.length && out[0].role !== "user") out.shift();
+    return out;
+  }
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const FALLBACK = ["gemini-2.5-flash", "gemini-2.5-flash-lite"];
+  let busyUntil = 0;
+  async function withTimeout(fn, ms) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), ms);
+    try { return await fn(ctrl.signal); } finally { clearTimeout(t); }
+  }
   async function raw({ system, messages, json = false, maxTokens = 1500 }) {
     const c = cfg();
     if (!c.key) throw new Error("NO_KEY");
-    return c.provider === "anthropic" ? callAnthropic(c, system, messages, json, maxTokens) : callGemini(c, system, messages, json, maxTokens);
+    const msgs = tidy(messages);
+    const models = c.provider === "gemini" ? [c.model, ...FALLBACK.filter(m => m !== c.model)] : [c.model];
+    let lastErr;
+    for (const model of models) {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        // evita raffiche di richieste ravvicinate (limiti del piano gratuito)
+        const wait = busyUntil - Date.now(); if (wait > 0) await sleep(wait);
+        busyUntil = Date.now() + 1200;
+        try {
+          const cc = { ...c, model };
+          return await withTimeout(signal => c.provider === "anthropic" ? callAnthropic(cc, system, msgs, json, maxTokens, signal) : callGemini(cc, system, msgs, json, maxTokens, signal), 90000);
+        } catch (e) {
+          lastErr = e;
+          const status = e.status || 0;
+          const network = e.name === "AbortError" || e instanceof TypeError || /Failed to fetch|Load failed|NetworkError/i.test(e.message);
+          if (status === 400 || status === 401 || status === 403) throw e; // chiave o richiesta non valida: inutile riprovare
+          if (status === 404) break; // modello non disponibile: prova il successivo
+          if (!network && status !== 429 && status < 500) throw e;
+          if (attempt < 2) await sleep(status === 429 ? 6000 * (attempt + 1) : 1500 * (attempt + 1));
+        }
+      }
+    }
+    throw lastErr;
   }
 
   // Controllo di sicurezza sul linguaggio: se compaiono formulazioni a rischio chiede una riformulazione.
@@ -90,7 +136,10 @@ STILE: risposte brevi e pratiche (circa 120-200 parole) salvo richiesta di appro
 
   function errMsg(e) {
     if (e.message === "NO_KEY") return "Per usare l'intelligenza artificiale inserisci una chiave API in Profilo → Intelligenza artificiale.";
-    if (/Failed to fetch|NetworkError|Load failed/i.test(e.message)) return "Non riesco a contattare il servizio AI: controlla la connessione.";
+    if (e.name === "AbortError") return "Il servizio AI non ha risposto in tempo. Riprova tra poco.";
+    if (e.status === 429) return "Hai raggiunto per ora il limite di richieste del piano gratuito. Aspetta un minuto e riprova (il limite giornaliero si azzera ogni giorno).";
+    if (e.status === 400 || e.status === 403) return "La chiave API non è valida o non è abilitata: controllala in Profilo → Intelligenza artificiale. (" + e.message + ")";
+    if (/Failed to fetch|NetworkError|Load failed/i.test(e.message)) return "Non riesco a contattare il servizio AI dopo vari tentativi: controlla la connessione e riprova.";
     return "Il servizio AI ha risposto con un errore: " + e.message;
   }
 

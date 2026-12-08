@@ -21,7 +21,7 @@ const Train = {
         const date = D.add(wk.start, d);
         return `<div class="card ${d === today ? "sage" : ""}" style="padding:12px 14px"><div class="row between" data-a="dayMenu" data-d="${d}" style="cursor:pointer"><div><b>${dn}</b> <span class="small muted">${D.parse(date).getDate()}/${D.parse(date).getMonth() + 1}${d === today ? " · oggi" : ""}</span></div><span class="link small">＋</span></div>
           ${ss.length ? ss.map(s => `<div class="meal mt" style="margin-bottom:0;${s.status === "skipped" ? "opacity:.55" : ""}" data-a="openSession" data-id="${s.id}"><div class="meal-head"><div class="grow"><div class="kicker">${Trainer.KIND_ICON[s.kind]} ${Trainer.KIND_LABEL[s.kind]}${s.time ? " · " + s.time : ""} · ${s.minutes} min${s.moved ? " · spostata" : ""}</div><b>${esc(s.title)}</b></div><span class="tag ${s.status === "done" ? "" : s.status === "skipped" || d < today ? "beige" : "accent"}">${s.status === "done" ? "✓" : s.status === "skipped" ? "saltata" : d < today ? "non svolta" : "prevista"}</span></div></div>`).join("")
-            : `<div class="small muted mt">☁️ Recupero</div>`}</div>`;
+            : `<div class="row between mt"><span class="small muted">☁️ Recupero</span><button class="link small" data-a="dayMenu" data-d="${d}">Allenamento alternativo</button></div>`}</div>`;
       }).join("")}
       <div class="row wrap"><button class="btn light grow" data-a="reorgWeek">Riorganizza la settimana</button>${AI.configured() ? `<button class="btn light grow" data-a="reorgAI">✨ Chiedi all'AI</button>` : ""}</div>
       <div class="row wrap mt"><button class="btn beige small grow" data-a="saveTemplate">Usa questa settimana come modello</button><button class="btn beige small grow" data-a="newProgram">Nuovo programma</button></div>
@@ -46,7 +46,7 @@ const Train = {
         : `<div class="card flat">${s.exercises.map((e, i) => { const ex = EX_BY_ID[e.exId]; return `<div class="ex" data-a="openEx" data-ex="${esc(e.exId || "")}" data-sid="${s.id}" data-i="${i}"><div class="pic">${ex ? exPicto(ex) : PICTO(s.kind === "yoga" ? "yoga" : "squat")}</div><div class="grow"><b>${esc(e.name)}</b><div class="small muted">${e.sets}×${esc(e.reps)}${e.unit === "sec" ? " sec" : e.unit === "min" ? " min" : ""}${e.rest ? " · recupero " + e.rest + "s" : ""}${e.load ? " · " + e.load + " kg" : ""}</div>${e.notes ? `<div class="tiny muted">${esc(e.notes)}</div>` : ""}</div></div>`; }).join("")}
           <button class="btn light small mt" data-a="addExTo" data-sid="${s.id}">${ICON.plus} Aggiungi esercizio</button></div>`}
       ${s.status !== "done" ? `<div class="row wrap">${isDance ? `<button class="btn grow" data-a="danceDone" data-id="${s.id}">Segna come fatta ✓</button>` : `<button class="btn grow" data-a="startSession" data-id="${s.id}">▶ Inizia</button>`}</div>
-        <div class="row wrap mt">${!isDance ? `<button class="btn light small grow" data-a="lightSession" data-id="${s.id}">Versione leggera</button><button class="btn light small grow" data-a="toRecovery" data-id="${s.id}">Trasforma in recupero</button>` : ""}<button class="btn beige small grow" data-a="moveSession" data-id="${s.id}">Sposta</button><button class="btn beige small grow" data-a="skipSession" data-id="${s.id}">Salta</button></div>` : ""}
+        <div class="row wrap mt">${!isDance ? `<button class="btn light small grow" data-a="lightSession" data-id="${s.id}">Versione leggera</button><button class="btn light small grow" data-a="toRecovery" data-id="${s.id}">Trasforma in recupero</button>` : ""}<button class="btn beige small grow" data-a="moveSession" data-id="${s.id}">Sposta</button>${!isDance ? `<button class="btn beige small grow" data-a="editSession" data-id="${s.id}">✏️ Modifica</button><button class="btn beige small grow" data-a="dayMenu" data-d="${day}" data-rep="${s.id}">Sostituisci</button>` : ""}<button class="btn beige small grow" data-a="skipSession" data-id="${s.id}">Salta</button></div>` : ""}
       <button class="btn danger small block mt" data-a="delSession" data-id="${s.id}">Rimuovi dal calendario</button>`;
   },
   exView(ex, e, ctx) {
@@ -131,21 +131,55 @@ JSON: {"days":[{"day":0,"sessions":[{"kind":"forza|corpo|tapis|pilates|yoga|mobi
   } catch (e) { UI.setSheet(`<p>${esc(AI.errMsg(e))}</p><button class="btn block" data-a="createProgram">Crea senza AI</button>`); }
 };
 A.openSession = d => { const f = findS(d.id); if (!f) return; UI.sheet("Sessione", Train.sessionView(f.s, f.day)); };
+const ACTIVITIES = [["lowerG", "🏋️ Glutei e gambe"], ["upperC", "🏋️ Parte superiore e core"], ["total", "🏋️ Total body"], ["glutes", "🍑 Focus glutei"], ["core", "🤸 Core e addominali"], ["functional", "🤸 Funzionale a corpo libero"], ["tapis", "🚶 Tapis roulant"], ["walk", "🌳 Camminata all'aperto"], ["pilates", "🧘 Pilates"], ["yoga", "🧘 Yoga"], ["mobility", "🌿 Mobilità e stretching"], ["custom", "✍️ Allenamento personalizzato (lo componi tu)"], ["ballo", "💃 Lezione di ballo extra"]];
 A.dayMenu = d => {
-  const day = +d.d;
-  UI.sheet(D.days[day], `<p class="small muted">Aggiungi un'attività a questo giorno.</p>
-    ${[["lowerG", "🏋️ Glutei e gambe"], ["upperC", "🏋️ Parte superiore e core"], ["total", "🏋️ Total body"], ["tapis", "🚶 Tapis roulant"], ["pilates", "🧘 Pilates"], ["yoga", "🧘 Yoga"], ["mobility", "🌿 Mobilità e stretching"], ["core", "🤸 Core e addominali"], ["ballo", "💃 Lezione di ballo extra"]].map(([k, l]) => `<div class="result" data-a="addActivity" data-d="${day}" data-k="${k}"><span>${l}</span><span class="tag">+</span></div>`).join("")}`);
+  const day = +d.d, rep = d.rep || "";
+  const body = `<p class="small muted">${rep ? "Scegli con cosa sostituire la sessione: i dettagli restano modificabili." : "Aggiungi un'attività a questo giorno, anche in un giorno di riposo."}</p>
+    ${ACTIVITIES.filter(([k]) => !(rep && k === "ballo")).map(([k, l]) => `<div class="result" data-a="addActivity" data-d="${day}" data-k="${k}" data-rep="${rep}"><span>${l}</span><span class="tag">${rep ? "Scegli" : "+"}</span></div>`).join("")}`;
+  if ($("#overlay")) UI.setSheet(`<h3 class="mb">${D.days[day]}</h3>` + body); else UI.sheet(D.days[day], body);
 };
 A.addActivity = d => {
   const pp = programParams(), level = Trainer.LEVEL[pp.experience] || 1;
   const ctx = { goal: Trainer.mainGoal(pp.goals), level, minutes: pp.minutes, equipment: pp.equipment, prefs: pp.prefs, focus: pp.focus, usedGlobal: new Set(), seed: Date.now() % 31, weights: pp.weights };
-  const s = d.k === "ballo" ? { id: Trainer.sid(), kind: "ballo", title: "Lezione di ballo", minutes: S().profile.dance.minutes || 60, time: S().profile.dance.time, fixed: true, exercises: [] }
-    : d.k === "tapis" ? Trainer.tapisSession(ctx) : Trainer.session(d.k, ctx);
+  let s;
+  if (d.k === "ballo") s = { id: Trainer.sid(), kind: "ballo", title: "Lezione di ballo", minutes: S().profile.dance.minutes || 60, time: S().profile.dance.time, fixed: true, exercises: [] };
+  else if (d.k === "tapis") s = Trainer.tapisSession(ctx);
+  else if (d.k === "walk") s = { id: Trainer.sid(), kind: "tapis", title: "Camminata all'aperto", minutes: 40, exercises: [{ exId: "camminata-veloce", name: "Camminata veloce", sets: 1, reps: "30-40", rest: 0, unit: "min", notes: "" }, { exId: "stretching-femorali", name: "Stretching femorali", sets: 1, reps: "30-45", rest: 0, unit: "sec", notes: "" }] };
+  else if (d.k === "custom") s = { id: Trainer.sid(), kind: "corpo", title: "Il mio allenamento", minutes: pp.minutes, exercises: [] };
+  else s = Trainer.session(d.k, ctx);
   s.status = "planned";
   const day = +d.d;
-  if (Trainer.INTENSITY[s.kind] >= 3 && (wk().days[day].some(x => Trainer.INTENSITY[x.kind] >= 2))) UI.toast("Nota: in questo giorno c'è già un'attività impegnativa.", 3500);
-  wk().days[day].push(s); save(); UI.closeSheet(true); render();
+  if (d.rep) {
+    const f = findS(d.rep);
+    if (f) { const i = wk().days[f.day].indexOf(f.s); wk().days[f.day][i] = s; weekNote(`${D.days[f.day]}: "${f.s.title}" sostituita con "${s.title}".`); }
+  } else {
+    if (Trainer.INTENSITY[s.kind] >= 3 && wk().days[day].some(x => Trainer.INTENSITY[x.kind] >= 2 && x.status !== "skipped")) UI.toast("Nota: in questo giorno c'è già un'attività impegnativa.", 3500);
+    wk().days[day].push(s);
+  }
+  save(); render();
+  const f = findS(s.id);
+  if (d.k === "custom") A.editSession({ id: s.id });
+  else if ($("#overlay")) UI.setSheet(Train.sessionView(f.s, f.day));
+  UI.toast(d.rep ? "Sessione sostituita" : "Attività aggiunta");
 };
+// Modifica libera di una sessione
+A.editSession = d => {
+  const f = findS(d.id); if (!f) return;
+  const s = f.s;
+  const html = `<label class="field"><span>Nome</span><input type="text" id="esTitle" value="${esc(s.title)}"></label>
+    <div class="row"><label class="field grow"><span>Durata (min)</span><input type="number" id="esMin" value="${s.minutes}"></label><label class="field grow"><span>Orario (facoltativo)</span><input type="time" id="esTime" value="${esc(s.time || "")}"></label></div>
+    <label class="field"><span>Tipo</span><select id="esKind">${Object.entries(Trainer.KIND_LABEL).filter(([k]) => !["ballo", "recupero"].includes(k)).map(([k, l]) => `<option value="${k}" ${s.kind === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+    <div class="card flat"><h3 class="mb">Esercizi</h3>${s.exercises.map((e, i) => `<div class="ing"><div class="grow" data-a="openEx" data-ex="${esc(e.exId || "")}" data-sid="${s.id}" data-i="${i}" style="cursor:pointer"><b class="small">${esc(e.name)}</b><div class="tiny muted">${e.sets}×${esc(e.reps)}${e.load ? " · " + e.load + " kg" : ""} · tocca per modificare</div></div>
+      <button class="link" data-a="exMove" data-sid="${s.id}" data-i="${i}" data-d="-1" ${i === 0 ? "disabled" : ""}>↑</button><button class="link" data-a="exMove" data-sid="${s.id}" data-i="${i}" data-d="1" ${i === s.exercises.length - 1 ? "disabled" : ""}>↓</button><button class="link" style="color:#8d4a44" data-a="exDelQuick" data-sid="${s.id}" data-i="${i}">✕</button></div>`).join("") || `<p class="small muted">Nessun esercizio: aggiungine dalla libreria.</p>`}
+      <button class="btn light small mt" data-a="addExTo" data-sid="${s.id}">${ICON.plus} Aggiungi esercizio</button></div>
+    <button class="btn block" data-a="editSessionSave" data-id="${s.id}">Salva modifiche</button>
+    <button class="btn beige block mt" data-a="dayMenu" data-d="${f.day}" data-rep="${s.id}">Sostituisci con un altro allenamento</button>`;
+  if ($("#overlay")) UI.setSheet(`<h3 class="mb">Modifica sessione</h3>` + html); else UI.sheet("Modifica sessione", html);
+};
+const editSnap = id => { const f = findS(id); if (!f || !$("#esTitle")) return; f.s.title = $("#esTitle").value || f.s.title; f.s.minutes = +$("#esMin").value || f.s.minutes; f.s.time = $("#esTime").value; f.s.kind = $("#esKind").value; };
+A.editSessionSave = d => { editSnap(d.id); const f = findS(d.id); save(); render(); UI.setSheet(Train.sessionView(f.s, f.day)); UI.toast("Sessione aggiornata"); };
+A.exMove = d => { editSnap(d.sid); const s = findS(d.sid).s, i = +d.i, j = i + +d.d; if (j < 0 || j >= s.exercises.length) return; [s.exercises[i], s.exercises[j]] = [s.exercises[j], s.exercises[i]]; save(); A.editSession({ id: d.sid }); };
+A.exDelQuick = d => { editSnap(d.sid); findS(d.sid).s.exercises.splice(+d.i, 1); save(); A.editSession({ id: d.sid }); };
 A.danceSave = d => { const f = findS(d.id); f.s.time = $("#danceTime").value; f.s.minutes = +$("#danceMin").value || 60; save(); UI.closeSheet(true); render(); UI.toast("Salvato"); };
 A.danceDone = d => {
   const f = findS(d.id);
@@ -219,17 +253,17 @@ A.exSave = d => {
   const f = findS(d.sid), e = f.s.exercises[+d.i];
   e.sets = +$("#exSets").value || e.sets; e.reps = $("#exReps").value || e.reps; e.rest = +$("#exRest").value || 0; e.notes = $("#exNotes").value;
   if ($("#exLoad")) e.load = +$("#exLoad").value || null;
-  save(); UI.setSheet(Train.sessionView(f.s, f.day)); render(); UI.toast("Esercizio aggiornato");
+  save(); render(); A.editSession({ id: f.s.id }); UI.toast("Esercizio aggiornato");
 };
-A.exRemove = d => { const f = findS(d.sid); f.s.exercises.splice(+d.i, 1); save(); UI.setSheet(Train.sessionView(f.s, f.day)); render(); };
+A.exRemove = d => { const f = findS(d.sid); f.s.exercises.splice(+d.i, 1); save(); render(); A.editSession({ id: f.s.id }); };
 A.exSwap = d => {
   const f = findS(d.sid), old = f.s.exercises[+d.i], ex = EX_BY_ID[d.to];
   const sc = Trainer.scheme(Trainer.mainGoal(S().profile.goals), Trainer.LEVEL[S().profile.experience] || 1, ex, false);
   f.s.exercises[+d.i] = { exId: ex.id, name: ex.name, sets: old.unit === ex.unit ? old.sets : sc.sets, reps: old.unit === ex.unit ? old.reps : sc.reps, rest: old.rest || sc.rest, unit: ex.unit, notes: old.notes, load: Trainer.startLoad(ex, S().profile.weights, Trainer.LEVEL[S().profile.experience] || 1) };
-  save(); UI.setSheet(Train.sessionView(f.s, f.day)); render(); UI.toast("Esercizio sostituito");
+  save(); render(); A.editSession({ id: f.s.id }); UI.toast("Esercizio sostituito");
 };
 A.addExTo = d => {
-  TMP.addTo = d.sid;
+  editSnap(d.sid); TMP.addTo = d.sid;
   UI.setSheet(`<input type="search" id="addq" placeholder="Cerca esercizio"><div id="addList" class="mt"></div>`);
   const draw = q => { $("#addList").innerHTML = EXERCISES.filter(e => Trainer.equipOk(e, programParams().equipment) && e.name.toLowerCase().includes(q.toLowerCase())).map(e => `<div class="ex" data-a="addExPick" data-ex="${e.id}"><div class="pic">${exPicto(e)}</div><div class="grow"><b>${esc(e.name)}</b><div class="small muted">${esc(TYPE_LABEL[e.type])} · ${esc(e.muscles)}</div></div></div>`).join(""); };
   draw(""); $("#addq").addEventListener("input", e => draw(e.target.value));
@@ -238,7 +272,7 @@ A.addExPick = d => {
   const f = findS(TMP.addTo), ex = EX_BY_ID[d.ex];
   const sc = Trainer.scheme(Trainer.mainGoal(S().profile.goals), Trainer.LEVEL[S().profile.experience] || 1, ex, false);
   f.s.exercises.push({ exId: ex.id, name: ex.name, sets: sc.sets, reps: sc.reps, rest: sc.rest, unit: ex.unit, notes: "", load: Trainer.startLoad(ex, S().profile.weights, 1) });
-  save(); UI.setSheet(Train.sessionView(f.s, f.day)); render(); UI.toast("Aggiunto");
+  save(); render(); A.editSession({ id: f.s.id }); UI.toast("Aggiunto");
 };
 A.exAddPick = d => {
   const all = Object.entries(wk().days).flatMap(([day, ss]) => ss.filter(s => s.kind !== "ballo" && s.status !== "done").map(s => ({ s, day: +day })));
